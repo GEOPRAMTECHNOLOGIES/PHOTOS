@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Photos Link Converter</title>
+    <style>
+        :root {
+            --primary: #4285F4;
+            --primary-hover: #357ae8;
+            --bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text: #3c4043;
+            --border: #dadce0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 550px;
+            box-sizing: border-box;
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #1a73e8;
+            text-align: center;
+            font-size: 24px;
+        }
+
+        p {
+            font-size: 14px;
+            color: #5f6368;
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 14px;
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .result-box {
+            margin-top: 25px;
+            padding: 15px;
+            border: 1px dashed var(--primary);
+            border-radius: 6px;
+            background-color: #f1f3f4;
+            display: none;
+            word-break: break-all;
+        }
+
+        .result-box.active {
+            display: block;
+        }
+
+        .output-link {
+            display: block;
+            margin-bottom: 12px;
+            color: var(--primary);
+            font-weight: 500;
+            text-decoration: none;
+        }
+
+        .output-link:hover {
+            text-decoration: underline;
+        }
+
+        .copy-btn {
+            background-color: #34a853;
+            font-size: 14px;
+            padding: 8px;
+        }
+        .copy-btn:hover {
+            background-color: #2b8b45;
+        }
+
+        .loader {
+            display: none;
+            text-align: center;
+            margin-top: 15px;
+            font-weight: bold;
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Google Photos Direct Linker</h2>
+    <p>Paste your shared Google Photos link below to generate a direct, embeddable image URL usable in other apps.</p>
+    
+    <div class="input-group">
+        <label for="photoUrl">Google Photos Share Link:</label>
+        <input type="text" id="photoUrl" placeholder="https://photos.app.goo.gl/... or https://photos.google.com/...">
+    </div>
+    
+    <button id="convertBtn">Generate Usable Link</button>
+    
+    <div class="loader" id="loader">Extracting image link...</div>
+
+    <div class="result-box" id="resultBox">
+        <label>Direct Image Link:</label>
+        <a id="directLink" class="output-link" target="_blank" href="#"></a>
+        <button id="copyBtn" class="copy-btn">Copy to Clipboard</button>
+    </div>
+</div>
+
+<script>
+    document.getElementById('convertBtn').addEventListener('click', async () => {
+        const inputUrl = document.getElementById('photoUrl').value.trim();
+        const loader = document.getElementById('loader');
+        const resultBox = document.getElementById('resultBox');
+        const directLink = document.getElementById('directLink');
+        const convertBtn = document.getElementById('convertBtn');
+
+        if (!inputUrl) {
+            alert('Please enter a valid Google Photos URL');
+            return;
+        }
+
+        // Show loading state
+        loader.style.display = 'block';
+        resultBox.classList.remove('active');
+        convertBtn.disabled = true;
+
+        try {
+            // Using a free CORS proxy to fetch the HTML metadata of the Google Photos shared link
+            const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(inputUrl)}`;
+            const response = await fetch(proxyUrl);
+            
+            if (!response.ok) throw new Error('Failed to fetch the page.');
+            
+            const data = await response.json();
+            const htmlString = data.contents;
+
+            // Search for the og:image meta tag which contains the high-res direct link
+            const match = htmlString.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i) || 
+                          htmlString.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+
+            if (match && match[1]) {
+                // Append =w2400 to force a high quality rendering if needed, or leave as is
+                let directImageUrl = match[1];
+                
+                // Update UI
+                directLink.href = directImageUrl;
+                directLink.textContent = directImageUrl;
+                resultBox.classList.add('active');
+            } else {
+                alert('Could not extract direct image link. Make sure the album/photo is shared publicly.');
+            }
+
+        } catch (error) {
+            console.error(error);
+            alert('An error occurred while converting the link. Please try again.');
+        } finally {
+            loader.style.display = 'none';
+            convertBtn.disabled = false;
+        }
+    });
+
+    // Copy to clipboard functionality
+    document.getElementById('copyBtn').addEventListener('click', () => {
+        const linkText = document.getElementById('directLink').href;
+        navigator.clipboard.writeText(linkText).then(() => {
+            alert('Link copied to clipboard!');
+        }).catch(err => {
+            alert('Failed to copy link.');
+        });
+    });
+</script>
+
+</body>
+</html>
